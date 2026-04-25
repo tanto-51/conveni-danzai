@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CONDEMNATION - 断罪</title>
+    <style>
+        :root {
+            --bg-dark: #050505;
+            --blood-red: #8b0000;
+            --neon-red: #ff0000;
+            --text-gray: #aaaaaa;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-gray);
+            font-family: 'Hiragino Mincho ProN', 'MS PMincho', serif;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            /* スマホでのスクロールを許容しつつ、不気味な静止感を維持 */
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .screen {
+            width: 90%;
+            max-width: 500px;
+            padding: 2rem;
+            border: 1px solid var(--blood-red);
+            background: rgba(0, 0, 0, 0.9);
+            box-shadow: 0 0 50px rgba(139, 0, 0, 0.2);
+            transition: opacity 0.5s ease;
+            box-sizing: border-box;
+            margin: 20px;
+        }
+
+        .hidden { display: none !important; }
+
+        h1 {
+            color: var(--neon-red);
+            text-align: center;
+            letter-spacing: 10px;
+            font-size: 1.5rem;
+            text-shadow: 0 0 10px #000;
+            margin-top: 0;
+        }
+
+        .description {
+            font-size: 0.7rem;
+            color: #444;
+            border: 1px solid #222;
+            padding: 10px;
+            margin-bottom: 20px;
+            line-height: 1.4;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            background: #111;
+            border: 1px solid #444;
+            color: #fff;
+            box-sizing: border-box;
+            /* iPhoneのズーム防止のため16pxを確保 */
+            font-size: 16px; 
+            border-radius: 0;
+            -webkit-appearance: none;
+        }
+
+        input:focus { border-color: var(--neon-red); outline: none; }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            margin-top: 15px;
+            cursor: pointer;
+            font-weight: bold;
+            border: none;
+            transition: 0.3s;
+            font-size: 1rem;
+            /* タップ時のハイライトを抑制 */
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .judge-btn { background: var(--blood-red); color: white; }
+        .back-btn { background: #333; color: #ccc; margin-top: 20px; }
+        .buy-btn { background: #000; color: var(--neon-red); border: 1px solid var(--neon-red); }
+
+        .result-title { color: var(--neon-red); font-size: 1.2rem; margin-bottom: 20px; }
+        .insult-box { color: #ff6666; font-style: italic; min-height: 80px; margin-bottom: 20px; line-height: 1.6; }
+        .calc-box { font-size: 1.3rem; border-left: 3px solid var(--neon-red); padding-left: 15px; }
+
+        #hametsu-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: red; color: black;
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            z-index: 100;
+        }
+
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+        .blinking { animation: pulse 0.1s infinite; }
+
+        /* 小さい画面用微調整 */
+        @media (max-width: 380px) {
+            .screen { padding: 1.5rem; }
+            h1 { font-size: 1.2rem; letter-spacing: 5px; }
+            .calc-box { font-size: 1.1rem; }
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="bgmCanvas" width="1" height="1" style="display:none;"></canvas>
+
+<div id="input-screen" class="screen">
+    <h1>懺悔の記帳</h1>
+    <div class="description">
+        【このページの内容】<br>
+        このシステムは、夜勤明けの脳機能低下に乗じて発生する「コンビニ爆買い」を阻止するための断罪装置です。
+        あなたが今から捨てようとしている金と、それによって失われる自尊心を数値化し、現実を突きつけます。
+    </div>
+    
+    <div class="input-area">
+        <input type="text" id="name1" placeholder="商品名 1">
+        <input type="number" id="price1" placeholder="価格" inputmode="numeric">
+        <input type="text" id="name2" placeholder="商品名 2">
+        <input type="number" id="price2" placeholder="価格" inputmode="numeric">
+        <input type="text" id="name3" placeholder="商品名 3">
+        <input type="number" id="price3" placeholder="価格" inputmode="numeric">
+    </div>
+
+    <button class="judge-btn" onclick="goToJudge()">審判を仰ぐ</button>
+</div>
+
+<div id="judge-screen" class="screen hidden">
+    <div class="result-title">執務室より：</div>
+    <div id="insultText" class="insult-box"></div>
+    
+    <div id="calcText" class="calc-box"></div>
+
+    <button class="buy-btn" onclick="explode()">それでも購入する</button>
+    <button class="back-btn" onclick="goBack()">正気に戻ってやめる</button>
+</div>
+
+<div id="hametsu-screen" class="hidden">
+    <h1 class="blinking" style="font-size: 3rem; color: black;">崩壊</h1>
+    <p style="font-weight: bold;">あなたは自分を裏切りました。</p>
+</div>
+
+<script>
+    const insults = [
+        "その一口が、あなたの「意志の弱さ」の証明です。", "疲労を言い訳に、自分を汚し続けるつもりですか？",
+        "そんな端金さえ管理できない人間に、何の価値があるのでしょう。", "明日には後悔している。その「いつもの失敗」をまた繰り返すのね。",
+        "あなたは自分を大切にしているつもり？いいえ、ただ甘やかして腐らせているだけよ。", "その食べ物は、あなたの空腹ではなく、心の穴を埋めるためのゴミね。",
+        "無能な人間ほど、安価な快楽に飛びつく。お似合いです。", "一生そうやって、コンビニの棚の前で迷いながら死んでいくのかしら。",
+        "あなたの努力の対価が、これ？ずいぶんと安い人生ですね。", "脳が死んでいる。だからそんな選択ができるのよ。",
+        "今、あなたが捨てたのは金ではなく、自分への信頼よ。", "「今日だけは特別」という言葉を、これまで何度吐いた？",
+        "鏡を見て。そのだらしない欲望が顔に出ていますよ。", "たった数百円に支配される、哀れな奴隷。",
+        "あなたの人生に足りないのは食べ物じゃない。誇りよ。", "その選択が、あなたを「その他大勢の負け犬」に留めているの。",
+        "不快なほどの自己管理能力の欠如。反吐が出るわ。", "あなたが今買おうとしているのは、明日への絶望です。",
+        "そうやって逃げ続けて、何に到達するつもり？", "自分へのご褒美？あなたはまだ、何も成し遂げていないでしょう。",
+        "意志薄弱、優柔不断、そして強欲。救いようがないわ。", "その金額分、あなたは自分の未来を削り取っているのよ。",
+        "コンビニの会計ボタンを押すたびに、あなたの格が落ちていく。", "疲れているから？いいえ、あなたは元々そういう人間なのよ。",
+        "賢い者は投資し、愚か者は浪費する。あなたはどちら？", "その一口の快楽と、一生続くコンプレックス。天秤にかけるまでもないわね。",
+        "他人はあなたを笑っているわ。その手に持ったゴミを見て。", "一時的な満腹感のために、恒久的な自尊心を売るのね。",
+        "どうぞ。その醜い欲望を完遂させて、泥沼に沈みなさい。", "あなたの「変わりたい」という言葉、もう誰も信じていないわ。"
+    ];
+
+    let audioCtx = null;
+
+    function startBgm() {
+        if (audioCtx) return;
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(32.7, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.02, audioCtx.currentTime);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+    }
+
+    function goToJudge() {
+        startBgm();
+        const p1 = parseInt(document.getElementById('price1').value) || 0;
+        const p2 = parseInt(document.getElementById('price2').value) || 0;
+        const p3 = parseInt(document.getElementById('price3').value) || 0;
+        const total = p1 + p2 + p3;
+
+        if (total === 0) { alert("無を計上するつもり？"); return; }
+
+        document.getElementById('insultText').innerText = insults[Math.floor(Math.random() * insults.length)];
+        document.getElementById('calcText').innerHTML = `
+            今回の無駄：${total}円<br>
+            <span style="color:red; font-weight:bold;">5回繰り返せば：${(total * 5).toLocaleString()}円</span><br>
+            <small style="font-size:0.8rem; color:#888;">あなたは、この額に見合う「価値」を得る自信があるの？</small>
+        `;
+
+        document.getElementById('input-screen').classList.add('hidden');
+        document.getElementById('judge-screen').classList.remove('hidden');
+        window.scrollTo(0, 0); // 遷移時に上へ戻す
+    }
+
+    function goBack() {
+        document.getElementById('judge-screen').classList.add('hidden');
+        document.getElementById('input-screen').classList.remove('hidden');
+        window.scrollTo(0, 0);
+    }
+
+    function explode() {
+        const screen = document.getElementById('hametsu-screen');
+        screen.classList.remove('hidden');
+
+        const noise = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        noise.type = 'sawtooth';
+        noise.frequency.setValueAtTime(50, audioCtx.currentTime);
+        noise.connect(g);
+        g.connect(audioCtx.destination);
+        noise.start();
+        g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 1.5);
+
+        setTimeout(() => {
+            location.reload();
+        }, 3000);
+    }
+</script>
+
+</body>
+</html>
