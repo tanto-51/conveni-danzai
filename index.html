@@ -3,13 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>CONDEMNATION - 断罪</title>
+    <title>CONDEMNATION - 断罪と救済</title>
     <style>
         :root {
             --bg-dark: #050505;
             --blood-red: #8b0000;
             --neon-red: #ff0000;
             --text-gray: #aaaaaa;
+            --holy-gold: #ffd700;
+            --holy-blue: #003366;
         }
 
         body {
@@ -21,7 +23,6 @@
             justify-content: center;
             align-items: center;
             min-height: 100vh;
-            /* スマホでのスクロールを許容しつつ、不気味な静止感を維持 */
             overflow-y: auto;
             overflow-x: hidden;
         }
@@ -36,6 +37,7 @@
             transition: opacity 0.5s ease;
             box-sizing: border-box;
             margin: 20px;
+            position: relative;
         }
 
         .hidden { display: none !important; }
@@ -66,8 +68,7 @@
             border: 1px solid #444;
             color: #fff;
             box-sizing: border-box;
-            /* iPhoneのズーム防止のため16pxを確保 */
-            font-size: 16px; 
+            font-size: 16px;
             border-radius: 0;
             -webkit-appearance: none;
         }
@@ -83,7 +84,6 @@
             border: none;
             transition: 0.3s;
             font-size: 1rem;
-            /* タップ時のハイライトを抑制 */
             -webkit-tap-highlight-color: transparent;
         }
 
@@ -91,10 +91,31 @@
         .back-btn { background: #333; color: #ccc; margin-top: 20px; }
         .buy-btn { background: #000; color: var(--neon-red); border: 1px solid var(--neon-red); }
 
-        .result-title { color: var(--neon-red); font-size: 1.2rem; margin-bottom: 20px; }
         .insult-box { color: #ff6666; font-style: italic; min-height: 80px; margin-bottom: 20px; line-height: 1.6; }
         .calc-box { font-size: 1.3rem; border-left: 3px solid var(--neon-red); padding-left: 15px; }
 
+        /* 警告・カウントダウン演出 */
+        #warning-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        #kaeru-text {
+            color: var(--neon-red);
+            font-weight: bold;
+            transition: font-size 0.2s ease;
+        }
+
+        /* 崩壊画面 */
         #hametsu-screen {
             position: fixed;
             top: 0; left: 0; width: 100vw; height: 100vh;
@@ -104,15 +125,21 @@
             z-index: 100;
         }
 
+        /* 祝福画面 */
+        #blessing-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: linear-gradient(135deg, #001f3f, #0074D9);
+            color: var(--holy-gold);
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            z-index: 200;
+            text-align: center;
+        }
+
         @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
         .blinking { animation: pulse 0.1s infinite; }
-
-        /* 小さい画面用微調整 */
-        @media (max-width: 380px) {
-            .screen { padding: 1.5rem; }
-            h1 { font-size: 1.2rem; letter-spacing: 5px; }
-            .calc-box { font-size: 1.1rem; }
-        }
+        .blinking-gold { animation: pulse 0.5s infinite; }
     </style>
 </head>
 <body>
@@ -120,6 +147,12 @@
 <canvas id="bgmCanvas" width="1" height="1" style="display:none;"></canvas>
 
 <div id="input-screen" class="screen">
+    <div id="warning-overlay" class="hidden">
+        <p style="color: #fff; font-size: 0.9rem;">迷っているなら何も買わずにさっさと帰れ</p>
+        <div id="countdown-num" style="font-size: 2rem; color: #fff; margin: 10px 0;">5</div>
+        <div id="kaeru-text" style="font-size: 1rem;">帰るんだ！</div>
+    </div>
+
     <h1>懺悔の記帳</h1>
     <div class="description">
         【このページの内容】<br>
@@ -128,12 +161,12 @@
     </div>
     
     <div class="input-area">
-        <input type="text" id="name1" placeholder="商品名 1">
-        <input type="number" id="price1" placeholder="価格" inputmode="numeric">
-        <input type="text" id="name2" placeholder="商品名 2">
-        <input type="number" id="price2" placeholder="価格" inputmode="numeric">
-        <input type="text" id="name3" placeholder="商品名 3">
-        <input type="number" id="price3" placeholder="価格" inputmode="numeric">
+        <input type="text" id="name1" placeholder="商品名 1" oninput="resetIdleTimer()">
+        <input type="number" id="price1" placeholder="価格" inputmode="numeric" oninput="resetIdleTimer()">
+        <input type="text" id="name2" placeholder="商品名 2" oninput="resetIdleTimer()">
+        <input type="number" id="price2" placeholder="価格" inputmode="numeric" oninput="resetIdleTimer()">
+        <input type="text" id="name3" placeholder="商品名 3" oninput="resetIdleTimer()">
+        <input type="number" id="price3" placeholder="価格" inputmode="numeric" oninput="resetIdleTimer()">
     </div>
 
     <button class="judge-btn" onclick="goToJudge()">審判を仰ぐ</button>
@@ -142,16 +175,19 @@
 <div id="judge-screen" class="screen hidden">
     <div class="result-title">執務室より：</div>
     <div id="insultText" class="insult-box"></div>
-    
     <div id="calcText" class="calc-box"></div>
-
     <button class="buy-btn" onclick="explode()">それでも購入する</button>
     <button class="back-btn" onclick="goBack()">正気に戻ってやめる</button>
 </div>
 
 <div id="hametsu-screen" class="hidden">
-    <h1 class="blinking" style="font-size: 3rem; color: black;">崩壊</h1>
+    <h1 class="blinking" style="font-size: 3rem; color: black; letter-spacing: 2px;">崩壊</h1>
     <p style="font-weight: bold;">あなたは自分を裏切りました。</p>
+</div>
+
+<div id="blessing-screen" class="hidden">
+    <h1 class="blinking-gold" style="font-size: 4rem; color: var(--holy-gold); letter-spacing: 5px; text-shadow: 0 0 20px white;">おめでとう</h1>
+    <p style="font-size: 1.2rem; font-weight: bold;">あなたは誘惑に打ち勝ち、自分を守り抜きました。<br>真っ直ぐ帰り、泥のように眠りなさい。</p>
 </div>
 
 <script>
@@ -174,14 +210,59 @@
     ];
 
     let audioCtx = null;
+    let idleTimer;
+    let countdownInterval;
 
-    function startBgm() {
+    // 5秒間入力がなければカウントダウン開始
+    function startIdleTimer() {
+        idleTimer = setTimeout(() => {
+            showWarning();
+        }, 5000);
+    }
+
+    function resetIdleTimer() {
+        clearTimeout(idleTimer);
+        startIdleTimer();
+    }
+
+    function showWarning() {
+        const overlay = document.getElementById('warning-overlay');
+        const countNum = document.getElementById('countdown-num');
+        const kaeruText = document.getElementById('kaeru-text');
+        overlay.classList.remove('hidden');
+        
+        let timeLeft = 5;
+        let fontSize = 1;
+
+        countdownInterval = setInterval(() => {
+            timeLeft--;
+            fontSize += 1.5; // 文字を大きくしていく
+            countNum.innerText = timeLeft;
+            kaeruText.style.fontSize = fontSize + "rem";
+
+            if (timeLeft <= 0) {
+                clearInterval(countdownInterval);
+                showBlessing();
+            }
+        }, 1000);
+    }
+
+    function showBlessing() {
+        document.getElementById('blessing-screen').classList.remove('hidden');
+        // 祝福の音（高めのサイン波）
+        startBgm(440); 
+        setTimeout(() => {
+            location.reload();
+        }, 5000);
+    }
+
+    function startBgm(freq = 32.7) {
         if (audioCtx) return;
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(32.7, audioCtx.currentTime);
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
         gain.gain.setValueAtTime(0.02, audioCtx.currentTime);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
@@ -189,6 +270,7 @@
     }
 
     function goToJudge() {
+        clearTimeout(idleTimer); // 判定画面に行ったらタイマー停止
         startBgm();
         const p1 = parseInt(document.getElementById('price1').value) || 0;
         const p2 = parseInt(document.getElementById('price2').value) || 0;
@@ -206,19 +288,19 @@
 
         document.getElementById('input-screen').classList.add('hidden');
         document.getElementById('judge-screen').classList.remove('hidden');
-        window.scrollTo(0, 0); // 遷移時に上へ戻す
+        window.scrollTo(0, 0);
     }
 
     function goBack() {
         document.getElementById('judge-screen').classList.add('hidden');
         document.getElementById('input-screen').classList.remove('hidden');
         window.scrollTo(0, 0);
+        startIdleTimer(); // 戻ったらタイマー再開
     }
 
     function explode() {
         const screen = document.getElementById('hametsu-screen');
         screen.classList.remove('hidden');
-
         const noise = audioCtx.createOscillator();
         const g = audioCtx.createGain();
         noise.type = 'sawtooth';
@@ -227,11 +309,11 @@
         g.connect(audioCtx.destination);
         noise.start();
         g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 1.5);
-
-        setTimeout(() => {
-            location.reload();
-        }, 3000);
+        setTimeout(() => { location.reload(); }, 3000);
     }
+
+    // 初回起動
+    window.onload = startIdleTimer;
 </script>
 
 </body>
